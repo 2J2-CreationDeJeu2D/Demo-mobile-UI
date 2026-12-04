@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="theme-color" content="#000000">
+  <title>{{{ PRODUCT_NAME }}}</title>
+  <link rel="stylesheet" href="TemplateData/style.css">
+</head>
+<body>
+  <div id="unity-container">
+    <canvas id="unity-canvas" tabindex="-1"></canvas>
+
+    <!-- Écran de chargement -->
+    <div id="unity-loading">
+      <div id="unity-title">{{{ PRODUCT_NAME }}}</div>
+      <div id="unity-progress"><div id="unity-progress-fill"></div></div>
+      <div id="unity-progress-text">0 %</div>
+    </div>
+
+    <!-- Bouton plein écran (caché automatiquement si non supporté, ex. iPhone) -->
+    <button id="unity-fullscreen" aria-label="Plein écran" hidden>⛶</button>
+
+    <!-- Message en portrait (activer avec REQUIRE_LANDSCAPE = true plus bas) -->
+    <div id="rotate-hint" hidden>Tourne ton appareil en mode paysage</div>
+
+    <!-- Erreurs -->
+    <div id="unity-error" hidden></div>
+  </div>
+
+  <script>
+    // ---------- Réglages faciles à modifier ----------
+    var REQUIRE_LANDSCAPE = false;     // true = demande le mode paysage sur mobile
+    var MOBILE_PIXEL_RATIO = 1;        // 1 = plus fluide sur mobile, 2 = plus net
+    var MAX_PIXEL_RATIO_DESKTOP = 2;   // limite la densité sur grands écrans retina
+    // -------------------------------------------------
+
+    var buildUrl = "Build";
+    var loaderUrl = buildUrl + "/{{{ LOADER_FILENAME }}}";
+    var config = {
+      arguments: [],
+      dataUrl: buildUrl + "/{{{ DATA_FILENAME }}}",
+      frameworkUrl: buildUrl + "/{{{ FRAMEWORK_FILENAME }}}",
+#if USE_THREADS
+      workerUrl: buildUrl + "/{{{ WORKER_FILENAME }}}",
+#endif
+      codeUrl: buildUrl + "/{{{ CODE_FILENAME }}}",
+#if SYMBOLS_FILENAME
+      symbolsUrl: buildUrl + "/{{{ SYMBOLS_FILENAME }}}",
+#endif
+      streamingAssetsUrl: "StreamingAssets",
+      companyName: {{{ JSON.stringify(COMPANY_NAME) }}},
+      productName: {{{ JSON.stringify(PRODUCT_NAME) }}},
+      productVersion: {{{ JSON.stringify(PRODUCT_VERSION) }}},
+      showBanner: showBanner
+    };
+
+    var isMobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent) ||
+                   (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent));
+    config.devicePixelRatio = isMobile
+      ? MOBILE_PIXEL_RATIO
+      : Math.min(window.devicePixelRatio || 1, MAX_PIXEL_RATIO_DESKTOP);
+
+    var container = document.getElementById("unity-container");
+    var canvas = document.getElementById("unity-canvas");
+    var loading = document.getElementById("unity-loading");
+    var fill = document.getElementById("unity-progress-fill");
+    var pctText = document.getElementById("unity-progress-text");
+    var errorBox = document.getElementById("unity-error");
+    var fsButton = document.getElementById("unity-fullscreen");
+    var rotateHint = document.getElementById("rotate-hint");
+
+    if (isMobile) container.classList.add("mobile");
+
+    function showBanner(msg, type) {
+      if (type === "error") {
+        errorBox.hidden = false;
+        errorBox.textContent = msg;
+      } else {
+        console[type === "warning" ? "warn" : "log"](msg);
+      }
+    }
+
+    // Empêche zoom, défilement et menus sur écran tactile
+    ["gesturestart", "gesturechange", "gestureend"].forEach(function (e) {
+      document.addEventListener(e, function (ev) { ev.preventDefault(); });
+    });
+    document.addEventListener("contextmenu", function (ev) { ev.preventDefault(); });
+    canvas.addEventListener("touchmove", function (ev) { ev.preventDefault(); }, { passive: false });
+
+    // Plein écran (non disponible sur iPhone)
+    var fsTarget = container;
+    var fsSupported = !!(fsTarget.requestFullscreen || fsTarget.webkitRequestFullscreen);
+    if (fsSupported) {
+      fsButton.hidden = false;
+      fsButton.addEventListener("click", function () {
+        var inFs = document.fullscreenElement || document.webkitFullscreenElement;
+        if (inFs) {
+          (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+        } else {
+          (fsTarget.requestFullscreen || fsTarget.webkitRequestFullscreen).call(fsTarget);
+        }
+      });
+    }
+
+    // Message paysage
+    function checkOrientation() {
+      var portrait = window.innerHeight > window.innerWidth;
+      rotateHint.hidden = !(REQUIRE_LANDSCAPE && isMobile && portrait);
+    }
+    window.addEventListener("resize", checkOrientation);
+    window.addEventListener("orientationchange", checkOrientation);
+    checkOrientation();
+
+    // Chargement
+    var script = document.createElement("script");
+    script.src = loaderUrl;
+    script.onload = function () {
+      createUnityInstance(canvas, config, function (progress) {
+        var p = Math.round(progress * 100);
+        fill.style.width = p + "%";
+        pctText.textContent = p + " %";
+      }).then(function (unityInstance) {
+        loading.hidden = true;
+        window.unityInstance = unityInstance;
+      }).catch(function (message) {
+        showBanner(String(message), "error");
+      });
+    };
+    script.onerror = function () {
+      showBanner("Impossible de charger le jeu (loader introuvable).", "error");
+    };
+    document.body.appendChild(script);
+  </script>
+</body>
+</html>
